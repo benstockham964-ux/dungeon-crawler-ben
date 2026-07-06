@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dungeon Crawler Ben</title>
+  <meta name="theme-color" content="#0d0d0d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DC Ben">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="nyt-strip">New York Times Bestseller — The Diet Will Be Televised</div>
+  <header>
+    <h1>⚔️ Dungeon Crawler Ben ⚔️</h1>
+    <div class="tagline">The fat isn't going to burn itself, Crawler.</div>
+    <div class="hud">
+      <div class="level-badge"><small>LEVEL <span id="hud-level">1</span></small><span id="hud-title">Fresh Meat</span></div>
+      <div class="xpbar-wrap">
+        <div class="xpbar"><div class="fill" id="hud-xpfill" style="width:0%"></div></div>
+        <div class="xpbar-label" id="hud-xplabel">0 XP</div>
+      </div>
+      <div class="level-badge"><small>FLOORS CLEARED</small><span id="hud-floors">0 / 6</span></div>
+    </div>
+  </header>
+
+  <nav id="tabs">
+    <button data-tab="sheet" class="active">📜 Character Sheet</button>
+    <button data-tab="meals">🍳 The Mess Hall</button>
+    <button data-tab="shop">🛒 The Bodega</button>
+    <button data-tab="train">⚔️ Training Grounds</button>
+    <button data-tab="trophy">🏆 Trophy Room</button>
+  </nav>
+
+  <main>
+    <!-- ============ CHARACTER SHEET ============ -->
+    <section class="tab active" id="tab-sheet">
+      <div class="panel">
+        <h2>Character Sheet</h2>
+        <p class="muted" style="margin-bottom:12px">The System needs your stats to compute a safe calorie target (Mifflin-St Jeor, minus a sensible deficit — no crash-diet nonsense on this crawl).</p>
+        <div class="grid3">
+          <label class="fld"><span>NAME</span><input id="p-name" placeholder="Ben"></label>
+          <label class="fld"><span>SEX</span>
+            <select id="p-sex"><option value="m">Male</option><option value="f">Female</option></select></label>
+          <label class="fld"><span>AGE</span><input id="p-age" type="number" min="16" max="99" placeholder="38"></label>
+          <label class="fld"><span>HEIGHT (feet)</span><input id="p-ft" type="number" min="4" max="7" placeholder="5"></label>
+          <label class="fld"><span>+ INCHES</span><input id="p-in" type="number" min="0" max="11" placeholder="10"></label>
+          <label class="fld"><span>START WEIGHT (stone)</span><input id="p-st" type="number" min="7" max="40" placeholder="14"></label>
+          <label class="fld"><span>+ POUNDS</span><input id="p-lb" type="number" min="0" max="13" placeholder="0"></label>
+          <label class="fld"><span>GOAL LOSS</span>
+            <select id="p-goal">
+              <option value="28">2 stone</option>
+              <option value="35">2½ stone</option>
+              <option value="42" selected>3 stone</option>
+            </select></label>
+          <label class="fld"><span>ACTIVITY (outside training)</span>
+            <select id="p-activity">
+              <option value="1.2">Desk-bound</option>
+              <option value="1.375" selected>Lightly active</option>
+              <option value="1.55">Moderately active</option>
+            </select></label>
+        </div>
+        <button class="btn" id="save-profile">Save Character</button>
+        <div class="stat-row" id="calorie-cards" style="display:none">
+          <div class="stat-card"><div class="num" id="c-bmr">–</div><div class="lbl">BMR (kcal)</div></div>
+          <div class="stat-card"><div class="num" id="c-tdee">–</div><div class="lbl">Maintenance (kcal)</div></div>
+          <div class="stat-card"><div class="num" id="c-target">–</div><div class="lbl">Daily Target (kcal)</div></div>
+          <div class="stat-card"><div class="num" id="c-rate">–</div><div class="lbl">Expected Loss / week</div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>⌚ The Wrist Informant — Apple Watch</h2>
+        <div class="notice"><b>«SYSTEM»</b> Your watch reports to the System via an iPhone Shortcut (see the setup guide) — active calories and exercise minutes sync automatically when it runs. You can also file a manual report below.</div>
+        <div class="grid3" style="align-items:end">
+          <label class="fld"><span>ACTIVE KCAL BURNED TODAY</span><input id="aw-burn" type="number" min="0" max="5000" placeholder="450"></label>
+          <label class="fld"><span>EXERCISE MINUTES</span><input id="aw-mins" type="number" min="0" max="600" placeholder="32"></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn" id="aw-save" style="width:100%">File Report</button></label>
+        </div>
+        <div class="muted small" id="aw-today"></div>
+      </div>
+
+      <div class="panel">
+        <h2>The Descent — Weight Log</h2>
+        <div class="grid3" style="align-items:end">
+          <label class="fld"><span>WEIGHT (stone)</span><input id="w-st" type="number" min="7" max="40"></label>
+          <label class="fld"><span>+ POUNDS</span><input id="w-lb" type="number" min="0" max="13" value="0"></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn" id="log-weight" style="width:100%">Log Weigh-In</button></label>
+        </div>
+        <p class="muted small">Weigh in once a week, same day, same time, before breakfast. Daily weigh-ins are how the dungeon drives crawlers mad.</p>
+        <div class="stat-row">
+          <div class="stat-card"><div class="num" id="w-current">–</div><div class="lbl">Current</div></div>
+          <div class="stat-card"><div class="num" id="w-lost">–</div><div class="lbl">Lost So Far</div></div>
+          <div class="stat-card"><div class="num" id="w-togo">–</div><div class="lbl">To Goal</div></div>
+        </div>
+        <div class="floors" id="floors"></div>
+        <div class="chart-wrap" id="chart"><p class="muted small" style="padding:10px">No weigh-ins yet. The chart awaits your first data point.</p></div>
+      </div>
+    </section>
+
+    <!-- ============ MEALS ============ -->
+    <section class="tab" id="tab-meals">
+      <div class="panel">
+        <h2>The Mess Hall — Today's Rations</h2>
+        <div class="notice"><b>«SYSTEM»</b> All meals are lactose-free and yeast-free. No bread, no Marmite, no yeast-extract stock cubes, no soy sauce (fermented with yeast — coconut aminos instead), dairy swapped for oat milk / coconut yogurt / dairy-free spread.</div>
+        <div class="kcal-summary" id="kcal-summary"></div>
+        <div id="meal-slots"></div>
+      </div>
+    </section>
+
+    <!-- ============ SHOPPING ============ -->
+    <section class="tab" id="tab-shop">
+      <div class="panel">
+        <h2>The Bodega — Weekly Supply Run</h2>
+        <div class="notice"><b>«SYSTEM»</b> Prices are approximate, cross-referenced from Aldi, Lidl, Asda and Morrisons in <b>July 2026</b>. Ask Claude to refresh them any time. Green = cheapest store for that item.</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="btn" id="gen-list">Generate This Week's List</button>
+          <button class="btn secondary" id="reroll-week">🎲 Reroll Meal Plan</button>
+        </div>
+        <div id="week-plan"></div>
+        <div id="shop-list"></div>
+      </div>
+    </section>
+
+    <!-- ============ TRAINING ============ -->
+    <section class="tab" id="tab-train">
+      <div class="panel">
+        <h2>Training Grounds — 3 Days a Week</h2>
+        <div class="notice"><b>«SYSTEM»</b> Two strength days, one recovery day. Every exercise has a home (bodyweight) and gym variant — use whichever floor of the dungeon you're on. Tick each exercise as you finish it. <b>▶ Watch</b> opens a video showing safe form.</div>
+        <p class="muted small" style="margin-bottom:8px">Ticks reset each week (Monday). Week of: <span id="week-of"></span></p>
+        <div id="workouts"></div>
+      </div>
+    </section>
+
+    <!-- ============ ACHIEVEMENTS ============ -->
+    <section class="tab" id="tab-trophy">
+      <div class="panel">
+        <h2>Trophy Room</h2>
+        <p class="muted" style="margin-bottom:12px">Locked achievements show only their name. The System believes in spoilers even less than it believes in you.</p>
+        <div class="ach-grid" id="ach-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toasts"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js");
+    }
+  </script>
+</body>
+</html>
