@@ -1,5 +1,5 @@
 // Dungeon Crawler Ben — service worker (offline support)
-const CACHE = "dcb-v1";
+const CACHE = "dcb-v2";
 const ASSETS = ["./", "index.html", "styles.css", "data.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

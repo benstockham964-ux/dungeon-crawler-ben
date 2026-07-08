@@ -334,3 +334,14 @@ table.shop tr.totals td { font-weight: 800; color: var(--a, var(--brick)); borde
 .notice b { color: var(--teal); }
 .warn { border-color: var(--brick); border-left-color: var(--brick); }
 .warn b { color: var(--brick); }
+
+/* ---------- camp vitals (sleep & water) ---------- */
+.flask-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 8px; }
+.flask {
+  font-size: 1.5rem; line-height: 1; padding: 8px 10px; cursor: pointer;
+  background: var(--card); border: 2px solid #000; box-shadow: 3px 3px 0 #000;
+  filter: grayscale(1) opacity(0.4);
+  transition: filter 0.15s, transform 0.1s;
+}
+.flask.full { filter: none; background: #08222b; border-color: var(--teal); }
+.flask:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }

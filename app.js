@@ -14,7 +14,8 @@ const defaultState = () => ({
   listGenerated: false,
   xp: 0,
   watch: {},                   // date -> {burn, mins}
-  counters: { mealsLogged: 0, workoutsCompleted: 0, yogaCompleted: 0, snacksLogged: 0, watchSyncs: 0 },
+  vitals: {},                  // date -> {water:Number, maxWater:Number, sleep:Number|null}
+  counters: { mealsLogged: 0, workoutsCompleted: 0, yogaCompleted: 0, snacksLogged: 0, watchSyncs: 0, waterDays: 0, sleepsLogged: 0 },
   achievements: {}             // id -> ISO date
 });
 
@@ -119,6 +120,9 @@ function checkAchievements() {
   if (S.counters.snacksLogged >= 1) unlock("snackLogged");
   if (S.weights.length >= 1) unlock("firstWeighIn");
   if ((S.counters.watchSyncs || 0) >= 1) unlock("watchSync");
+  if ((S.counters.sleepsLogged || 0) >= 1) unlock("firstSleep");
+  if ((S.counters.waterDays || 0) >= 1) unlock("waterDay");
+  if (waterStreak() >= 7) unlock("waterWeek");
   if (S.listGenerated) unlock("shoppingList");
   if (streakDays() >= 7) unlock("streak7");
   const wk = S.completedWorkouts[weekKey()] || {};
@@ -287,6 +291,84 @@ document.getElementById("aw-save").onclick = () => {
 })();
 
 // ============================================================
+// CAMP VITALS (sleep & water)
+// ============================================================
+const WATER_GOAL = 8; // flasks (~250ml each, ≈2L)
+
+function vitalsToday() {
+  if (!S.vitals) S.vitals = {};
+  const k = todayKey();
+  if (!S.vitals[k]) S.vitals[k] = { water: 0, maxWater: 0, sleep: null };
+  return S.vitals[k];
+}
+function waterStreak() {
+  let n = 0; const d = new Date();
+  // today doesn't break the streak if it's merely unfinished yet
+  const today = (S.vitals || {})[todayKey()];
+  if (today && today.water >= WATER_GOAL) n++;
+  d.setDate(d.getDate() - 1);
+  while (true) {
+    const v = (S.vitals || {})[fmtDate(d)];
+    if (v && v.water >= WATER_GOAL) { n++; d.setDate(d.getDate() - 1); }
+    else break;
+  }
+  return n;
+}
+function drinkFlask(i) {
+  const v = vitalsToday();
+  // tap an empty flask to fill up to it; tap a full flask to undo back to it
+  const newCount = i < v.water ? i : i + 1;
+  const gained = Math.max(0, newCount - (v.maxWater || 0));
+  v.water = newCount;
+  if (gained) {
+    v.maxWater = newCount;
+    addXP(gained * 2);
+    if (newCount >= WATER_GOAL) {
+      S.counters.waterDays = (S.counters.waterDays || 0) + 1;
+      addXP(10);
+      systemSay("Fully Hydrated", `All ${WATER_GOAL} flasks drained. +${gained * 2 + 10} XP. Your kidneys, the unsung support class, thank you.`);
+    }
+  }
+  save(); renderVitals(); renderMeals(); checkAchievements();
+}
+document.getElementById("sleep-save").onclick = () => {
+  const raw = document.getElementById("sleep-hrs").value;
+  if (raw === "") { systemSay("No Data", "The System cannot log a night it wasn't told about. Type the hours."); return; }
+  const hrs = Math.min(16, Math.max(0, +raw));
+  const v = vitalsToday();
+  const first = v.sleep == null;
+  v.sleep = hrs;
+  if (first) {
+    S.counters.sleepsLogged = (S.counters.sleepsLogged || 0) + 1;
+    addXP(10);
+  }
+  save(); renderVitals(); checkAchievements();
+  if (hrs < 6) systemSay("Rest Logged", `${hrs}h. That's not a long rest, Crawler, that's a cutscene. Expect a -2 to willpower saves today — plan your snacks accordingly.`);
+  else if (hrs <= 9) systemSay("Rest Logged", `${hrs}h. A proper long rest. Hunger hormones suppressed, recovery buffed. The dungeon hates a well-slept crawler.`);
+  else systemSay("Rest Logged", `${hrs}h. Hibernation protocol detected. Impressive, but the dungeon does eventually expect you to show up.`);
+};
+function renderVitals() {
+  const v = vitalsToday();
+  const row = document.getElementById("flask-row");
+  row.innerHTML = "";
+  for (let i = 0; i < WATER_GOAL; i++) {
+    const b = document.createElement("button");
+    b.className = "flask" + (i < v.water ? " full" : "");
+    b.textContent = "🧪";
+    b.title = `Flask ${i + 1}`;
+    b.onclick = () => drinkFlask(i);
+    row.appendChild(b);
+  }
+  const streak = waterStreak();
+  document.getElementById("water-status").textContent =
+    `${v.water} / ${WATER_GOAL} flasks today (+2 XP each, +10 for the full set)` +
+    (streak >= 2 ? ` · 🌊 ${streak}-day hydration streak` : "");
+  document.getElementById("sleep-status").textContent = v.sleep != null
+    ? `Last night: ${v.sleep}h logged. (Re-logging replaces it — the System keeps one number per night.)`
+    : "No rest logged today. Aim for 7–9 hours — it's the cheapest fat-loss buff in the game.";
+}
+
+// ============================================================
 // MESS HALL (daily meals)
 // ============================================================
 const SLOT_TYPES = ["breakfast", "lunch", "dinner", "snack"];
@@ -350,7 +432,9 @@ function renderMeals() {
   const eaten = SLOT_TYPES.reduce((sum, t) => sum + (log[t].logged ? mealById(log[t].id).kcal : 0), 0);
   const planned = SLOT_TYPES.reduce((sum, t) => sum + mealById(log[t].id).kcal, 0);
   const aw = (S.watch || {})[todayKey()];
-  const awNote = aw ? ` · ⌚ ${aw.burn} kcal burned, ${aw.mins} min exercise` : "";
+  const vit = (S.vitals || {})[todayKey()];
+  const awNote = (aw ? ` · ⌚ ${aw.burn} kcal burned, ${aw.mins} min exercise` : "")
+    + (vit && vit.water ? ` · 💧 ${vit.water}/${WATER_GOAL} flasks` : "");
   document.getElementById("kcal-summary").innerHTML = target
     ? `Eaten: <b class="${eaten <= target ? "under" : "over"}">${eaten}</b> / ${target} kcal target · full day as planned: ${planned} kcal${awNote}`
     : `Planned day: ${planned} kcal — save your Character Sheet to get a personal target.${awNote}`;
@@ -509,6 +593,7 @@ renderHUD();
 renderProfile();
 renderWeights();
 renderWatch();
+renderVitals();
 renderMeals();
 renderWeekPlan();
 renderWorkouts();

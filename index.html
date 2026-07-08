@@ -87,6 +87,20 @@
       </div>
 
       <div class="panel">
+        <h2>⛺ Camp Vitals — Sleep &amp; Water</h2>
+        <div class="notice"><b>«SYSTEM»</b> Crawlers who skimp on sleep and water take hidden debuffs: hunger runs hotter, lifts feel heavier, and willpower saves get harder. Tap a flask every time you drink a glass (8 flasks ≈ 2 litres). Log last night's sleep once a day.</div>
+        <h3 style="margin-top:12px">💧 Hydration Flasks</h3>
+        <div class="flask-row" id="flask-row"></div>
+        <div class="muted small" id="water-status"></div>
+        <h3 style="margin-top:16px">🛌 The Rest Meter</h3>
+        <div class="grid3" style="align-items:end">
+          <label class="fld"><span>HOURS SLEPT LAST NIGHT</span><input id="sleep-hrs" type="number" min="0" max="16" step="0.5" placeholder="7.5"></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn" id="sleep-save" style="width:100%">Log Rest</button></label>
+        </div>
+        <div class="muted small" id="sleep-status"></div>
+      </div>
+
+      <div class="panel">
         <h2>The Descent — Weight Log</h2>
         <div class="grid3" style="align-items:end">
           <label class="fld"><span>WEIGHT (stone)</span><input id="w-st" type="number" min="7" max="40"></label>
