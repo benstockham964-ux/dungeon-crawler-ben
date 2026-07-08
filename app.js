@@ -13,9 +13,14 @@ const defaultState = () => ({
   shopChecked: {},             // ingredientKey -> true
   listGenerated: false,
   xp: 0,
-  watch: {},                   // date -> {burn, mins}
+  watch: {},                   // date -> {burn, mins, steps}
   vitals: {},                  // date -> {water:Number, maxWater:Number, sleep:Number|null}
-  counters: { mealsLogged: 0, workoutsCompleted: 0, yogaCompleted: 0, snacksLogged: 0, watchSyncs: 0, waterDays: 0, sleepsLogged: 0 },
+  measurements: [],            // {date, waist, chest} in inches
+  confessions: {},             // date -> [{desc, kcal}]
+  rewards: [],                 // {text, claimed: ISO|null}
+  chestsOpened: 0,
+  dailyBonus: {},              // date -> true (perfect-day bonus banked)
+  counters: { mealsLogged: 0, workoutsCompleted: 0, yogaCompleted: 0, snacksLogged: 0, watchSyncs: 0, waterDays: 0, sleepsLogged: 0, confessions: 0, goodSleeps: 0, perfectDays: 0 },
   achievements: {}             // id -> ISO date
 });
 
@@ -37,7 +42,10 @@ function load() {
   } catch (e) { /* corrupted save = new game */ }
   return defaultState();
 }
-function save() { localStorage.setItem(LS_KEY, JSON.stringify(S)); }
+function save() {
+  localStorage.setItem(LS_KEY, JSON.stringify(S));
+  renderQuests(); // quests mirror all state; cheap to keep in lockstep
+}
 
 // ---------- date helpers ----------
 const fmtDate = d => d.toISOString().slice(0, 10);
@@ -59,7 +67,16 @@ function stLb(lbs) {
 // ---------- XP / levels ----------
 function level() { return Math.min(LEVEL_TITLES.length, Math.floor(Math.sqrt(S.xp / 25)) + 1); }
 function xpForLevel(n) { return 25 * (n - 1) * (n - 1); }
-function addXP(n) { S.xp += n; renderHUD(); }
+function addXP(n) {
+  const before = level();
+  S.xp += n;
+  const after = level();
+  if (after > before) {
+    systemSay(`⬆️ LEVEL UP — ${after}`, `You are now "${LEVEL_TITLES[after - 1]}". A loot chest has appeared in the Trophy Room. The System suggests you had a reward waiting in the vault. The System suggests a lot of things.`);
+    renderRewards();
+  }
+  renderHUD();
+}
 
 // ---------- toasts ----------
 const toastQueue = [];
@@ -110,7 +127,24 @@ function streakDays() {
   }
   return n;
 }
+function checkDailyBonus() {
+  const k = todayKey();
+  if (!S.dailyBonus) S.dailyBonus = {};
+  if (S.dailyBonus[k]) return;
+  const log = S.mealLog[k];
+  if (!log) return;
+  const mains = ["breakfast", "lunch", "dinner"].every(t => log[t] && log[t].logged);
+  const v = (S.vitals || {})[k];
+  if (mains && v && v.water >= WATER_GOAL && v.sleep != null) {
+    S.dailyBonus[k] = true;
+    S.counters.perfectDays = (S.counters.perfectDays || 0) + 1;
+    addXP(20);
+    localStorage.setItem(LS_KEY, JSON.stringify(S));
+    systemSay("★ PERFECT DAY ★", "Three meals logged, eight flasks drained, sleep recorded. +20 XP. The System has no notes. This is deeply unsettling for the System.");
+  }
+}
 function checkAchievements() {
+  checkDailyBonus();
   if (S.profile) unlock("charSheet");
   if (S.counters.mealsLogged >= 1) unlock("firstMeal");
   if (S.counters.mealsLogged >= 50) unlock("meals50");
@@ -133,6 +167,27 @@ function checkAchievements() {
   if (lost >= 28) unlock("lost28");
   if (lost >= 42) unlock("lost42");
   if (level() >= 5) unlock("level5");
+  if (level() >= 10) unlock("level10");
+  if (S.xp >= 1000) unlock("xp1000");
+  if ((S.counters.confessions || 0) >= 1) unlock("firstConfession");
+  if ((S.counters.confessions || 0) >= 10) unlock("confess10");
+  const meas = S.measurements || [];
+  if (meas.length >= 1) unlock("firstTape");
+  const waists = meas.filter(m => m.waist);
+  if (waists.length >= 2 && waists[0].waist - waists[waists.length - 1].waist >= 2) unlock("waist2");
+  const wt = (S.watch || {})[todayKey()];
+  if (wt && (wt.steps || 0) >= 10000) unlock("steps10k");
+  let stepSum = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    stepSum += ((S.watch || {})[fmtDate(d)] || {}).steps || 0;
+  }
+  if (stepSum >= 50000) unlock("stepWeek");
+  if ((S.counters.perfectDays || 0) >= 1) unlock("questDay");
+  if ((S.counters.perfectDays || 0) >= 7) unlock("quest7");
+  if ((S.chestsOpened || 0) >= 1) unlock("firstChest");
+  if ((S.counters.goodSleeps || 0) >= 7) unlock("sleepWeek");
+  if (streakDays() >= 30) unlock("streak30");
 }
 
 // ============================================================
@@ -258,36 +313,37 @@ function renderWeights() {
 // ============================================================
 // APPLE WATCH (via iPhone Shortcut URL params, or manual entry)
 // ============================================================
-function ingestWatch(burn, mins, date, silent) {
+function ingestWatch(burn, mins, steps, date, silent) {
   date = date || todayKey();
   burn = Math.max(0, Math.round(burn) || 0);
   mins = Math.max(0, Math.round(mins) || 0);
-  if (!burn && !mins) return;
+  steps = Math.max(0, Math.round(steps) || 0);
+  if (!burn && !mins && !steps) return;
   if (!S.watch) S.watch = {};
   const first = !S.watch[date];
-  S.watch[date] = { burn, mins };
+  S.watch[date] = { burn, mins, steps };
   if (first) {
     S.counters.watchSyncs = (S.counters.watchSyncs || 0) + 1;
-    addXP(Math.min(30, Math.round(burn / 50) + Math.round(mins / 5)));
+    addXP(Math.min(30, Math.round(burn / 50) + Math.round(mins / 5) + Math.round(steps / 2000)));
   }
   save(); renderWatch(); renderMeals(); checkAchievements();
-  if (!silent) systemSay("Watch Data Assimilated", `${burn} active kcal and ${mins} exercise minutes absorbed from the wrist-mounted informant. The System sees everything now.`);
+  if (!silent) systemSay("Watch Data Assimilated", `${burn} active kcal, ${mins} exercise minutes${steps ? ` and ${steps.toLocaleString()} steps` : ""} absorbed from the wrist-mounted informant. The System sees everything now.`);
 }
 function renderWatch() {
   const w = (S.watch || {})[todayKey()];
   document.getElementById("aw-today").textContent = w
-    ? `Today's report: ${w.burn} active kcal burned · ${w.mins} exercise minutes. (Re-filing replaces today's numbers — no double-dipping, Crawler.)`
+    ? `Today's report: ${w.burn} active kcal burned · ${w.mins} exercise minutes${w.steps ? ` · ${w.steps.toLocaleString()} steps` : ""}. (Re-filing replaces today's numbers — no double-dipping, Crawler.)`
     : "No report filed today.";
 }
 document.getElementById("aw-save").onclick = () => {
-  ingestWatch(+document.getElementById("aw-burn").value, +document.getElementById("aw-mins").value);
+  ingestWatch(+document.getElementById("aw-burn").value, +document.getElementById("aw-mins").value, +document.getElementById("aw-steps").value);
 };
 // ingest from URL: index.html?burn=450&mins=32&sleep=7.5 (sent by the iPhone Shortcut)
 (function watchFromURL() {
   const q = new URLSearchParams(location.search);
   if (!q.has("burn") && !q.has("mins") && !q.has("sleep")) return;
   setTimeout(() => {
-    ingestWatch(+q.get("burn"), +q.get("mins"), q.get("date"));
+    ingestWatch(+q.get("burn"), +q.get("mins"), +q.get("steps"), q.get("date"));
     if (+q.get("sleep") > 0) ingestSleep(+q.get("sleep"), q.get("date"), true);
   }, 300);
   history.replaceState(null, "", location.pathname); // clean URL so a refresh doesn't re-ingest
@@ -352,6 +408,7 @@ function ingestSleep(hrs, date, fromWatch) {
   if (fromWatch) v.sleepAuto = true; else delete v.sleepAuto;
   if (first) {
     S.counters.sleepsLogged = (S.counters.sleepsLogged || 0) + 1;
+    if (hrs >= 7 && hrs <= 9) S.counters.goodSleeps = (S.counters.goodSleeps || 0) + 1;
     addXP(10);
   }
   save(); renderVitals(); checkAchievements();
@@ -443,18 +500,50 @@ function renderMeals() {
     addXP(10); save(); renderMeals(); checkAchievements();
   });
 
-  // kcal summary
+  // kcal summary (logged meals + confessions)
   const target = S.profile ? calcCalories(S.profile).target : null;
-  const eaten = SLOT_TYPES.reduce((sum, t) => sum + (log[t].logged ? mealById(log[t].id).kcal : 0), 0);
+  const confessed = ((S.confessions || {})[todayKey()] || []);
+  const confessedKcal = confessed.reduce((s, c) => s + c.kcal, 0);
+  const eaten = SLOT_TYPES.reduce((sum, t) => sum + (log[t].logged ? mealById(log[t].id).kcal : 0), 0) + confessedKcal;
   const planned = SLOT_TYPES.reduce((sum, t) => sum + mealById(log[t].id).kcal, 0);
   const aw = (S.watch || {})[todayKey()];
   const vit = (S.vitals || {})[todayKey()];
-  const awNote = (aw ? ` · ⌚ ${aw.burn} kcal burned, ${aw.mins} min exercise` : "")
-    + (vit && vit.water ? ` · 💧 ${vit.water}/${WATER_GOAL} flasks` : "");
+  const awNote = (aw ? ` · ⌚ ${aw.burn} kcal burned, ${aw.mins} min${aw.steps ? `, ${aw.steps.toLocaleString()} steps` : ""}` : "")
+    + (vit && vit.water ? ` · 💧 ${vit.water}/${WATER_GOAL} flasks` : "")
+    + (confessedKcal ? ` · 🙏 ${confessedKcal} kcal confessed` : "");
   document.getElementById("kcal-summary").innerHTML = target
     ? `Eaten: <b class="${eaten <= target ? "under" : "over"}">${eaten}</b> / ${target} kcal target · full day as planned: ${planned} kcal${awNote}`
     : `Planned day: ${planned} kcal — save your Character Sheet to get a personal target.${awNote}`;
+
+  // confession list
+  const cl = document.getElementById("confess-list");
+  cl.innerHTML = confessed.length
+    ? confessed.map((c, i) => `<div class="confession"><span>🙏 ${c.desc} — <b>${c.kcal} kcal</b></span><button class="confess-x" data-unconfess="${i}" title="remove (mis-entry)">✕</button></div>`).join("")
+    : "";
+  cl.querySelectorAll("[data-unconfess]").forEach(b => b.onclick = () => {
+    S.confessions[todayKey()].splice(+b.dataset.unconfess, 1);
+    save(); renderMeals();
+  });
 }
+
+const CONFESS_LINES = [
+  d => `"${d}" has been entered into the record. The System respects the honesty. The System also saw you hesitate before typing the number.`,
+  d => `"${d}" — logged. A crawler who confesses is a crawler whose data works. Goddammit, Donut would be proud.`,
+  d => `"${d}" absorbed into the ledger. One meal doesn't end a crawl. Pretending it didn't happen does. Carry on.`
+];
+document.getElementById("confess-btn").onclick = () => {
+  const desc = document.getElementById("confess-desc").value.trim();
+  const kcal = Math.round(+document.getElementById("confess-kcal").value);
+  if (!desc || !kcal || kcal < 1) { systemSay("Half a Confession", "The System needs both the sin and its size — a rough kcal guess is fine."); return; }
+  if (!S.confessions) S.confessions = {};
+  if (!S.confessions[todayKey()]) S.confessions[todayKey()] = [];
+  S.confessions[todayKey()].push({ desc, kcal: Math.min(5000, kcal) });
+  S.counters.confessions = (S.counters.confessions || 0) + 1;
+  document.getElementById("confess-desc").value = "";
+  document.getElementById("confess-kcal").value = "";
+  addXP(5); save(); renderMeals(); checkAchievements();
+  systemSay("Confession Received", CONFESS_LINES[Math.floor(Math.random() * CONFESS_LINES.length)](desc));
+};
 
 // ============================================================
 // THE BODEGA (weekly plan + shopping list)
@@ -596,24 +685,184 @@ function renderAchievements() {
 }
 
 // ============================================================
+// TAPE OF TRUTH (waist/chest measurements)
+// ============================================================
+function renderTape() {
+  const meas = S.measurements || [];
+  if (!meas.length) { document.getElementById("tape-history").textContent = "No measurements yet. The tape is patient. The tape has nowhere else to be."; return; }
+  const latest = meas[meas.length - 1];
+  const waists = meas.filter(m => m.waist);
+  document.getElementById("tape-cards").style.display = "flex";
+  document.getElementById("tape-w-now").textContent = latest.waist ? latest.waist + '"' : "–";
+  document.getElementById("tape-c-now").textContent = latest.chest ? latest.chest + '"' : "–";
+  document.getElementById("tape-w-lost").textContent = waists.length >= 2
+    ? (Math.round((waists[0].waist - waists[waists.length - 1].waist) * 4) / 4) + '"' : "–";
+  document.getElementById("tape-history").textContent =
+    meas.slice(-6).map(m => `${m.date}: ${m.waist ? "waist " + m.waist + '"' : ""}${m.waist && m.chest ? " · " : ""}${m.chest ? "chest " + m.chest + '"' : ""}`).join("  |  ");
+}
+document.getElementById("tape-log").onclick = () => {
+  const waist = +document.getElementById("tape-waist").value || null;
+  const chest = +document.getElementById("tape-chest").value || null;
+  if (!waist && !chest) { systemSay("The Tape Awaits", "At least one measurement, Crawler. It's a tape measure, not a mood ring."); return; }
+  if (!S.measurements) S.measurements = [];
+  S.measurements.push({ date: todayKey(), waist, chest });
+  document.getElementById("tape-waist").value = ""; document.getElementById("tape-chest").value = "";
+  addXP(15); save(); renderTape(); checkAchievements();
+  systemSay("The Tape Has Spoken", "Measurements logged (+15 XP). When the scale sulks and refuses to move, this is the number that tells the truth. Re-measure in about a month.");
+};
+
+// ============================================================
+// SOUL CRYSTAL (backup / restore / device transfer)
+// ============================================================
+function crystalText() { return JSON.stringify(S); }
+document.getElementById("save-export").onclick = () => {
+  const blob = new Blob([crystalText()], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `dungeon-crawler-ben-save-${todayKey()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  unlock("soulCrystal");
+  systemSay("Soul Crystal Forged", "Save exported. Keep it somewhere that isn't this device — a crystal stored inside the dungeon is just decor.");
+};
+document.getElementById("save-copy").onclick = () => {
+  navigator.clipboard.writeText(crystalText()).then(
+    () => { unlock("soulCrystal"); systemSay("Soul Crystal Copied", "Save copied to the clipboard. Paste it into the other device's import box (or somewhere safe)."); },
+    () => systemSay("Clipboard Refused", "The clipboard denied the request. Use the file export instead.")
+  );
+};
+function importSave(text) {
+  let p;
+  try { p = JSON.parse(text); } catch (e) { p = null; }
+  if (!p || typeof p.xp !== "number" || typeof p.mealLog !== "object") {
+    systemSay("Corrupted Crystal", "That doesn't parse as a Dungeon Crawler Ben save. Nothing was changed."); return;
+  }
+  if (!confirm("Replace the character on THIS device with the imported save? The current character here will be gone for good.")) return;
+  localStorage.setItem(LS_KEY, JSON.stringify(Object.assign(defaultState(), p)));
+  location.reload();
+}
+document.getElementById("save-import-btn").onclick = () => {
+  const t = document.getElementById("save-import-text").value.trim();
+  if (!t) { systemSay("Empty Crystal", "Paste the save text (or pick a file) first."); return; }
+  importSave(t);
+};
+document.getElementById("save-import-file").onchange = e => {
+  const f = e.target.files[0];
+  if (f) f.text().then(importSave);
+  e.target.value = "";
+};
+
+// ============================================================
+// LOOT VAULT (level-up chests -> real-world rewards)
+// ============================================================
+function chestsAvailable() { return Math.max(0, (level() - 1) - (S.chestsOpened || 0)); }
+function renderRewards() {
+  const row = document.getElementById("chest-row");
+  if (!row) return;
+  const n = chestsAvailable();
+  row.innerHTML = n
+    ? `<div class="flask-row">${Array.from({ length: n }, () => `<button class="flask full chest" data-chest>🎁</button>`).join("")}</div><div class="muted small">${n} unopened chest${n > 1 ? "s" : ""} — tap to open.</div>`
+    : `<div class="muted small">No chests right now. Level up to earn one.</div>`;
+  row.querySelectorAll("[data-chest]").forEach(b => b.onclick = openChest);
+  const list = document.getElementById("reward-list");
+  const rewards = S.rewards || [];
+  list.innerHTML = rewards.length
+    ? rewards.map((r, i) => r.claimed
+        ? `<div class="confession claimed"><span>🏆 <s>${r.text}</s> — claimed ${r.claimed.slice(0, 10)}</span></div>`
+        : `<div class="confession"><span>🎁 ${r.text} <span class="muted small">(next in line: ${i === rewards.findIndex(x => !x.claimed) ? "yes" : "no"})</span></span><button class="confess-x" data-unreward="${i}" title="remove from vault">✕</button></div>`).join("")
+    : `<div class="muted small" style="margin-top:8px">The vault is empty. Stock it before your next level-up — an open chest with nothing inside is just a box, and the System will say so.</div>`;
+  list.querySelectorAll("[data-unreward]").forEach(b => b.onclick = () => {
+    S.rewards.splice(+b.dataset.unreward, 1); save(); renderRewards();
+  });
+}
+function openChest() {
+  if (!chestsAvailable()) return;
+  const next = (S.rewards || []).find(r => !r.claimed);
+  if (!next) {
+    systemSay("The Chest Is... a Box", "You opened it in your mind and it was empty, because the vault is empty. Add a reward below — the chest will wait. Chests are famously patient.");
+    return;
+  }
+  next.claimed = new Date().toISOString();
+  S.chestsOpened = (S.chestsOpened || 0) + 1;
+  save(); renderRewards(); checkAchievements();
+  toast("🎁 CHEST OPENED!", next.text, "Claim it in the real world. That's the whole mechanic. Go.", "The thing itself.", true);
+}
+document.getElementById("reward-add").onclick = () => {
+  const t = document.getElementById("reward-text").value.trim();
+  if (!t) { systemSay("Empty Offering", "Type the reward first. 'Nothing' is not a reward, it's a Tuesday."); return; }
+  if (!S.rewards) S.rewards = [];
+  S.rewards.push({ text: t, claimed: null });
+  document.getElementById("reward-text").value = "";
+  save(); renderRewards();
+  systemSay("Vault Stocked", `"${t}" locked in the vault. It can only be freed by a level-up chest. Motivation: manufactured.`);
+};
+
+// ============================================================
+// TODAY'S QUESTS (daily + weekly checklist, tap to jump)
+// ============================================================
+function switchTab(name) {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  document.getElementById("tab-" + name).classList.add("active");
+}
+function questRow(q) {
+  return `<div class="quest ${q.done ? "done" : ""}" data-goto="${q.tab}">
+    <span class="q-check">${q.done ? "✅" : "⬜️"}</span><span class="q-icon">${q.icon}</span>
+    <span class="q-text">${q.text}</span>${q.xp && !q.done ? `<span class="q-xp">${q.xp}</span>` : ""}
+  </div>`;
+}
+function renderQuests() {
+  const daily = document.getElementById("daily-quests");
+  if (!daily) return;
+  const k = todayKey();
+  const log = S.mealLog[k];
+  const mains = log ? ["breakfast", "lunch", "dinner"].filter(t => log[t] && log[t].logged).length : 0;
+  const snack = !!(log && log.snack && log.snack.logged);
+  const v = (S.vitals || {})[k] || { water: 0, sleep: null };
+  const aw = (S.watch || {})[k];
+  const rows = [];
+  if (!S.profile) rows.push({ icon: "📜", text: "Create your Character Sheet — everything starts here", done: false, tab: "sheet" });
+  rows.push({ icon: "🍳", text: `Log your three main meals (${mains}/3)`, done: mains >= 3, tab: "meals", xp: "+10 each" });
+  rows.push({ icon: "🍩", text: "Log your snack (optional, but log it if it happened)", done: snack, tab: "meals", xp: "+10" });
+  rows.push({ icon: "🧪", text: `Drain the hydration flasks (${v.water || 0}/${WATER_GOAL})`, done: (v.water || 0) >= WATER_GOAL, tab: "sheet", xp: "+2 each" });
+  rows.push({ icon: "🛌", text: "Log last night's sleep", done: v.sleep != null, tab: "sheet", xp: "+10" });
+  rows.push({ icon: "⌚", text: "File the watch report (or let the Shortcut do it)", done: !!aw, tab: "sheet", xp: "up to +30" });
+  daily.innerHTML = rows.map(questRow).join("");
+
+  const wk = weekKey();
+  const done = S.completedWorkouts[wk] || {};
+  const nW = ["w1", "w2", "w3"].filter(id => done[id]).length;
+  const weighed = S.weights.some(w => w.date >= wk);
+  const weekly = [
+    { icon: "⚔️", text: `Clear the Training Grounds (${nW}/3 workouts this week)`, done: nW >= 3, tab: "train", xp: "+25 each" },
+    { icon: "⚖️", text: weighed ? "Weekly weigh-in — done" : "Weekly weigh-in (same day, same time, before breakfast)", done: weighed, tab: "sheet", xp: "+15" }
+  ];
+  document.getElementById("weekly-quests").innerHTML = weekly.map(questRow).join("");
+
+  document.getElementById("quest-bonus-note").innerHTML = (S.dailyBonus || {})[k]
+    ? `<b>«SYSTEM»</b> ★ PERFECT DAY banked (+20 XP). The System has no notes.`
+    : `<b>«SYSTEM»</b> Perfect Day bonus: log all three main meals + all ${WATER_GOAL} flasks + sleep → <b>+20 XP</b>, automatically.`;
+
+  document.querySelectorAll("#tab-quests .quest").forEach(el => el.onclick = () => switchTab(el.dataset.goto));
+}
+
+// ============================================================
 // TABS + INIT
 // ============================================================
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
-  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
-  b.classList.add("active");
-  document.getElementById("tab-" + b.dataset.tab).classList.add("active");
-});
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 
 renderHUD();
 renderProfile();
 renderWeights();
 renderWatch();
 renderVitals();
+renderTape();
+renderRewards();
 renderMeals();
 renderWeekPlan();
 renderWorkouts();
 renderAchievements();
+renderQuests();
 if (!S.profile) {
   systemSay("Welcome to the Crawl", "Fill in your Character Sheet so the System can compute your daily calorie budget. Then eat, train, and descend.");
 }

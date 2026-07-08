@@ -38,11 +38,14 @@ read it and hand it to the app through the URL. Anything your Watch records
    - Add another **Calculate Statistics** → **Sum** (total time asleep last night).
    - Hours or minutes both work — the app spots a minutes-sized number and
      converts it automatically.
-5. Add action: **URL** and set it to (insert the three variables in place of the placeholders):
+5. Add a fourth **Find Health Samples** →
+   - Type: **Steps**, Start Date: **is today**
+   - Add another **Calculate Statistics** → **Sum**.
+6. Add action: **URL** and set it to (insert the four variables in place of the placeholders):
    ```
-   https://benstockham964-ux.github.io/dungeon-crawler-ben/?burn=[ActiveEnergySum]&mins=[ExerciseMinutesSum]&sleep=[SleepSum]
+   https://benstockham964-ux.github.io/dungeon-crawler-ben/?burn=[ActiveEnergySum]&mins=[ExerciseMinutesSum]&sleep=[SleepSum]&steps=[StepsSum]
    ```
-6. Add action: **Open URLs**.
+7. Add action: **Open URLs**.
 
 Run it and the app opens with a System announcement absorbing your Watch data.
 Re-running it later the same day *replaces* that day's numbers (no double-counting),

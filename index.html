@@ -31,7 +31,8 @@
   </header>
 
   <nav id="tabs">
-    <button data-tab="sheet" class="active">📜 Character Sheet</button>
+    <button data-tab="quests" class="active">🗺️ Today's Quests</button>
+    <button data-tab="sheet">📜 Character Sheet</button>
     <button data-tab="meals">🍳 The Mess Hall</button>
     <button data-tab="shop">🛒 The Bodega</button>
     <button data-tab="train">⚔️ Training Grounds</button>
@@ -39,8 +40,20 @@
   </nav>
 
   <main>
+    <!-- ============ TODAY'S QUESTS ============ -->
+    <section class="tab active" id="tab-quests">
+      <div class="panel">
+        <h2>Today's Quests</h2>
+        <p class="muted small" style="margin-bottom:10px">The System's daily checklist. Tap a quest to jump to where it's done.</p>
+        <div id="daily-quests"></div>
+        <div class="notice" id="quest-bonus-note" style="margin-top:12px"></div>
+        <h3 style="margin-top:14px">This Week</h3>
+        <div id="weekly-quests"></div>
+      </div>
+    </section>
+
     <!-- ============ CHARACTER SHEET ============ -->
-    <section class="tab active" id="tab-sheet">
+    <section class="tab" id="tab-sheet">
       <div class="panel">
         <h2>Character Sheet</h2>
         <p class="muted" style="margin-bottom:12px">The System needs your stats to compute a safe calorie target (Mifflin-St Jeor, minus a sensible deficit — no crash-diet nonsense on this crawl).</p>
@@ -81,6 +94,7 @@
         <div class="grid3" style="align-items:end">
           <label class="fld"><span>ACTIVE KCAL BURNED TODAY</span><input id="aw-burn" type="number" min="0" max="5000" placeholder="450"></label>
           <label class="fld"><span>EXERCISE MINUTES</span><input id="aw-mins" type="number" min="0" max="600" placeholder="32"></label>
+          <label class="fld"><span>STEPS</span><input id="aw-steps" type="number" min="0" max="100000" placeholder="8000"></label>
           <label class="fld"><span>&nbsp;</span><button class="btn" id="aw-save" style="width:100%">File Report</button></label>
         </div>
         <div class="muted small" id="aw-today"></div>
@@ -116,6 +130,36 @@
         <div class="floors" id="floors"></div>
         <div class="chart-wrap" id="chart"><p class="muted small" style="padding:10px">No weigh-ins yet. The chart awaits your first data point.</p></div>
       </div>
+
+      <div class="panel">
+        <h2>📏 The Tape of Truth</h2>
+        <div class="notice"><b>«SYSTEM»</b> The scale plateaus even when the fat is leaving — the tape doesn't. Measure waist (at the navel) and chest once a month, relaxed, not sucked in. The System will know.</div>
+        <div class="grid3" style="align-items:end">
+          <label class="fld"><span>WAIST (inches)</span><input id="tape-waist" type="number" min="20" max="70" step="0.25"></label>
+          <label class="fld"><span>CHEST (inches)</span><input id="tape-chest" type="number" min="25" max="70" step="0.25"></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn" id="tape-log" style="width:100%">Log Measurements</button></label>
+        </div>
+        <div class="stat-row" id="tape-cards" style="display:none">
+          <div class="stat-card"><div class="num" id="tape-w-now">–</div><div class="lbl">Waist Now</div></div>
+          <div class="stat-card"><div class="num" id="tape-c-now">–</div><div class="lbl">Chest Now</div></div>
+          <div class="stat-card"><div class="num" id="tape-w-lost">–</div><div class="lbl">Waist Lost</div></div>
+        </div>
+        <div class="muted small" id="tape-history"></div>
+      </div>
+
+      <div class="panel">
+        <h2>💎 The Soul Crystal — Backup &amp; Restore</h2>
+        <div class="notice warn"><b>«SYSTEM»</b> Your character lives only in this browser. A cleared cache, a Safari purge, a lost phone — perma-death, no respawn. Export a Soul Crystal regularly. To move your character between devices, export here and import there.</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <button class="btn" id="save-export">⬇️ Export Crystal (file)</button>
+          <button class="btn secondary" id="save-copy">📋 Copy Crystal (clipboard)</button>
+        </div>
+        <div class="grid3" style="align-items:end">
+          <label class="fld"><span>IMPORT FROM FILE</span><input id="save-import-file" type="file" accept=".json,application/json"></label>
+          <label class="fld"><span>OR PASTE CRYSTAL TEXT</span><input id="save-import-text" placeholder='{"xp":…}'></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn secondary" id="save-import-btn" style="width:100%">Import (replaces this device)</button></label>
+        </div>
+      </div>
     </section>
 
     <!-- ============ MEALS ============ -->
@@ -125,6 +169,17 @@
         <div class="notice"><b>«SYSTEM»</b> All meals are lactose-free and yeast-free. No bread, no Marmite, no yeast-extract stock cubes, no soy sauce (fermented with yeast — coconut aminos instead), dairy swapped for oat milk / coconut yogurt / dairy-free spread.</div>
         <div class="kcal-summary" id="kcal-summary"></div>
         <div id="meal-slots"></div>
+      </div>
+
+      <div class="panel">
+        <h2>🙏 The Confession Booth</h2>
+        <div class="notice"><b>«SYSTEM»</b> Ate something off the plan? A pub lunch, a takeaway, a biscuit incident? Confess it with a rough calorie guess. Honest data beats pretty data — the tracker only works if the bad days are in it too. No judgement. Some judgement. But mostly data.</div>
+        <div class="grid3" style="align-items:end">
+          <label class="fld"><span>WHAT WAS IT</span><input id="confess-desc" placeholder="pub burger &amp; chips"></label>
+          <label class="fld"><span>ROUGH KCAL</span><input id="confess-kcal" type="number" min="1" max="5000" placeholder="900"></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn" id="confess-btn" style="width:100%">Confess (+5 XP)</button></label>
+        </div>
+        <div id="confess-list"></div>
       </div>
     </section>
 
@@ -154,6 +209,17 @@
 
     <!-- ============ ACHIEVEMENTS ============ -->
     <section class="tab" id="tab-trophy">
+      <div class="panel">
+        <h2>🎁 The Loot Vault</h2>
+        <div class="notice"><b>«SYSTEM»</b> Stock the vault with real-world rewards you actually want (a new book, a cinema trip — <b>not food</b>, the System is watching). Every level-up earns a chest; open a chest to claim the next reward in the vault. Self-bribery is a legitimate crawling strategy.</div>
+        <div id="chest-row"></div>
+        <div class="grid3" style="align-items:end;margin-top:10px">
+          <label class="fld"><span>ADD A REWARD TO THE VAULT</span><input id="reward-text" placeholder="new paperback"></label>
+          <label class="fld"><span>&nbsp;</span><button class="btn secondary" id="reward-add" style="width:100%">Stock the Vault</button></label>
+        </div>
+        <div id="reward-list"></div>
+      </div>
+
       <div class="panel">
         <h2>Trophy Room</h2>
         <p class="muted" style="margin-bottom:12px">Locked achievements show only their name. The System believes in spoilers even less than it believes in you.</p>

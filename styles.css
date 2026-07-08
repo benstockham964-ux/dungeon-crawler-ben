@@ -345,3 +345,29 @@ table.shop tr.totals td { font-weight: 800; color: var(--a, var(--brick)); borde
 }
 .flask.full { filter: none; background: #08222b; border-color: var(--teal); }
 .flask:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
+
+/* ---------- today's quests ---------- */
+.quest {
+  display: flex; gap: 10px; align-items: center;
+  padding: 9px 12px; margin: 6px 0; cursor: pointer;
+  background: var(--card); border: 2px solid var(--line); box-shadow: 3px 3px 0 #000;
+  font-size: 0.9rem;
+}
+.quest:hover { transform: translate(-1px,-1px); border-color: var(--a, var(--acid)); }
+.quest.done { opacity: 0.65; border-color: var(--neon); }
+.quest.done .q-text { text-decoration: line-through; text-decoration-color: var(--neon); }
+.quest .q-xp { margin-left: auto; font-size: 0.68rem; color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
+
+/* ---------- confessions + loot vault rows ---------- */
+.confession {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 10px; margin: 6px 0; font-size: 0.85rem;
+  background: var(--card); border: 2px solid var(--line);
+}
+.confession.claimed { opacity: 0.6; }
+.confess-x {
+  background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem;
+}
+.confess-x:hover { color: var(--brick); }
+.flask.chest { font-size: 1.7rem; animation: chest-bounce 1.2s ease-in-out infinite; }
+@keyframes chest-bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
