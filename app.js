@@ -282,11 +282,14 @@ function renderWatch() {
 document.getElementById("aw-save").onclick = () => {
   ingestWatch(+document.getElementById("aw-burn").value, +document.getElementById("aw-mins").value);
 };
-// ingest from URL: index.html?burn=450&mins=32 (sent by the iPhone Shortcut)
+// ingest from URL: index.html?burn=450&mins=32&sleep=7.5 (sent by the iPhone Shortcut)
 (function watchFromURL() {
   const q = new URLSearchParams(location.search);
-  if (!q.has("burn") && !q.has("mins")) return;
-  setTimeout(() => ingestWatch(+q.get("burn"), +q.get("mins"), q.get("date")), 300);
+  if (!q.has("burn") && !q.has("mins") && !q.has("sleep")) return;
+  setTimeout(() => {
+    ingestWatch(+q.get("burn"), +q.get("mins"), q.get("date"));
+    if (+q.get("sleep") > 0) ingestSleep(+q.get("sleep"), q.get("date"), true);
+  }, 300);
   history.replaceState(null, "", location.pathname); // clean URL so a refresh doesn't re-ingest
 })();
 
@@ -331,21 +334,34 @@ function drinkFlask(i) {
   }
   save(); renderVitals(); renderMeals(); checkAchievements();
 }
-document.getElementById("sleep-save").onclick = () => {
-  const raw = document.getElementById("sleep-hrs").value;
-  if (raw === "") { systemSay("No Data", "The System cannot log a night it wasn't told about. Type the hours."); return; }
-  const hrs = Math.min(16, Math.max(0, +raw));
-  const v = vitalsToday();
+function sleepComment(hrs) {
+  if (hrs < 6) return `${hrs}h. That's not a long rest, Crawler, that's a cutscene. Expect a -2 to willpower saves today — plan your snacks accordingly.`;
+  if (hrs <= 9) return `${hrs}h. A proper long rest. Hunger hormones suppressed, recovery buffed. The dungeon hates a well-slept crawler.`;
+  return `${hrs}h. Hibernation protocol detected. Impressive, but the dungeon does eventually expect you to show up.`;
+}
+function ingestSleep(hrs, date, fromWatch) {
+  if (isNaN(hrs)) return;
+  if (hrs > 24) hrs = hrs / 60; // Shortcut sent minutes — convert
+  hrs = Math.round(Math.min(16, Math.max(0, hrs)) * 10) / 10;
+  date = date || todayKey();
+  if (!S.vitals) S.vitals = {};
+  if (!S.vitals[date]) S.vitals[date] = { water: 0, maxWater: 0, sleep: null };
+  const v = S.vitals[date];
   const first = v.sleep == null;
   v.sleep = hrs;
+  if (fromWatch) v.sleepAuto = true; else delete v.sleepAuto;
   if (first) {
     S.counters.sleepsLogged = (S.counters.sleepsLogged || 0) + 1;
     addXP(10);
   }
   save(); renderVitals(); checkAchievements();
-  if (hrs < 6) systemSay("Rest Logged", `${hrs}h. That's not a long rest, Crawler, that's a cutscene. Expect a -2 to willpower saves today — plan your snacks accordingly.`);
-  else if (hrs <= 9) systemSay("Rest Logged", `${hrs}h. A proper long rest. Hunger hormones suppressed, recovery buffed. The dungeon hates a well-slept crawler.`);
-  else systemSay("Rest Logged", `${hrs}h. Hibernation protocol detected. Impressive, but the dungeon does eventually expect you to show up.`);
+  if (fromWatch) systemSay("Sleep Report Assimilated", `⌚ The wrist informant watched you sleep. ${sleepComment(hrs)}`);
+  else systemSay("Rest Logged", sleepComment(hrs));
+}
+document.getElementById("sleep-save").onclick = () => {
+  const raw = document.getElementById("sleep-hrs").value;
+  if (raw === "") { systemSay("No Data", "The System cannot log a night it wasn't told about. Type the hours."); return; }
+  ingestSleep(+raw);
 };
 function renderVitals() {
   const v = vitalsToday();
@@ -364,8 +380,8 @@ function renderVitals() {
     `${v.water} / ${WATER_GOAL} flasks today (+2 XP each, +10 for the full set)` +
     (streak >= 2 ? ` · 🌊 ${streak}-day hydration streak` : "");
   document.getElementById("sleep-status").textContent = v.sleep != null
-    ? `Last night: ${v.sleep}h logged. (Re-logging replaces it — the System keeps one number per night.)`
-    : "No rest logged today. Aim for 7–9 hours — it's the cheapest fat-loss buff in the game.";
+    ? `Last night: ${v.sleep}h logged${v.sleepAuto ? " ⌚ (reported by the wrist informant)" : ""}. (Re-logging replaces it — the System keeps one number per night.)`
+    : "No rest logged today. Aim for 7–9 hours — it's the cheapest fat-loss buff in the game. Your Watch can file this automatically — see the setup guide.";
 }
 
 // ============================================================

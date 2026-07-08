@@ -19,9 +19,12 @@ works offline, and saves your progress on the phone.
 
 Apple only lets *native* apps read Health data directly, but a Shortcut can
 read it and hand it to the app through the URL. Anything your Watch records
-(active energy, exercise minutes) lands in the app and earns XP.
+(active energy, exercise minutes, sleep) lands in the app and earns XP.
 
-### Build the Shortcut (once, ~3 minutes)
+> 💤 Sleep only syncs if your Watch tracks it — turn on **Sleep tracking** in
+> the Watch app (Sleep → Track Sleep with Apple Watch) and wear it to bed.
+
+### Build the Shortcut (once, ~4 minutes)
 
 1. Open the **Shortcuts** app → **+** to create a new shortcut. Name it **"Report to the System"**.
 2. Add action: **Find Health Samples** →
@@ -30,11 +33,16 @@ read it and hand it to the app through the URL. Anything your Watch records
 3. Add a second **Find Health Samples** →
    - Type: **Exercise Minutes**, Start Date: **is today**
    - Add another **Calculate Statistics** → **Sum**.
-4. Add action: **URL** and set it to (insert the two variables in place of the placeholders):
+4. Add a third **Find Health Samples** →
+   - Type: **Sleep**, add filter: **Value is Asleep**, Start Date: **is in the last 18 hours**
+   - Add another **Calculate Statistics** → **Sum** (total time asleep last night).
+   - Hours or minutes both work — the app spots a minutes-sized number and
+     converts it automatically.
+5. Add action: **URL** and set it to (insert the three variables in place of the placeholders):
    ```
-   https://benstockham964-ux.github.io/dungeon-crawler-ben/?burn=[ActiveEnergySum]&mins=[ExerciseMinutesSum]
+   https://benstockham964-ux.github.io/dungeon-crawler-ben/?burn=[ActiveEnergySum]&mins=[ExerciseMinutesSum]&sleep=[SleepSum]
    ```
-5. Add action: **Open URLs**.
+6. Add action: **Open URLs**.
 
 Run it and the app opens with a System announcement absorbing your Watch data.
 Re-running it later the same day *replaces* that day's numbers (no double-counting),
