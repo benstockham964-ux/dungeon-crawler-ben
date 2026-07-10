@@ -441,6 +441,58 @@ function renderVitals() {
     : "No rest logged today. Aim for 7–9 hours — it's the cheapest fat-loss buff in the game. Your Watch can file this automatically — see the setup guide.";
 }
 
+// ---------- weekly report (share → Obsidian Idea Inbox; Claude files it) ----------
+function buildWeeklyReport() {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i); days.push(fmtDate(d));
+  }
+  const from = days[0], to = days[6];
+
+  let wLine = "Weight: no weigh-in yet";
+  if (S.weights.length) {
+    const latest = S.weights[S.weights.length - 1];
+    const before = [...S.weights].reverse().find(w => w.date < from);
+    const delta = before ? (latest.lbs - before.lbs) : null;
+    wLine = `Weight: ${stLb(latest.lbs)} (${latest.date})`
+      + (delta != null ? `, ${delta <= 0 ? "" : "+"}${delta.toFixed(1)}lb vs last week` : "")
+      + (S.profile ? `, ${stLb(lostLbs())} lost total` : "");
+  }
+
+  const sleeps = days.map(d => S.vitals[d] && S.vitals[d].sleep).filter(s => s != null);
+  const sLine = sleeps.length
+    ? `Sleep: avg ${(sleeps.reduce((a, b) => a + b, 0) / sleeps.length).toFixed(1)}h over ${sleeps.length} night(s)`
+    : "Sleep: none logged";
+
+  const waterDays = days.filter(d => S.vitals[d] && S.vitals[d].water >= WATER_GOAL).length;
+  const wk = Object.keys(S.completedWorkouts[weekKey()] || {}).length;
+  const watches = days.map(d => S.watch[d]).filter(Boolean);
+  const burnAvg = watches.length ? Math.round(watches.reduce((a, w) => a + (w.burn || 0), 0) / watches.length) : 0;
+
+  return `🏋️ Vitals report ${from} → ${to}\n` +
+    `${wLine}\n${sLine}\n` +
+    `Water: ${waterDays}/7 full-flask days\n` +
+    `Workouts this week: ${wk}` +
+    (watches.length ? ` · Watch: ~${burnAvg} active kcal/day (${watches.length} syncs)` : "");
+}
+document.getElementById("report-share").onclick = async () => {
+  const text = buildWeeklyReport();
+  try {
+    if (navigator.share) {
+      await navigator.share({ text });
+      systemSay("Report Filed", "Sent to the surface. Drop it in the 💡 Idea Inbox and the System's accountant handles the rest.");
+      return;
+    }
+    throw new Error("no share");
+  } catch (e) {
+    if (e && e.name === "AbortError") return; // user cancelled the share sheet
+    try {
+      await navigator.clipboard.writeText(text);
+      systemSay("Report Copied", "Share sheet unavailable — report copied to clipboard. Paste it into the 💡 Idea Inbox.");
+    } catch { systemSay("Weekly Report", text.replace(/\n/g, "<br>")); }
+  }
+};
+
 // ============================================================
 // MESS HALL (daily meals)
 // ============================================================
